@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nusago Penumpang - Aplikasi Transportasi Online</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        nusago: {
+                            50: '#eefcf4',
+                            100: '#d4f8e3',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet CSS for Map integration -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f3f4f6;
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="h-full flex items-center justify-center p-0 md:p-4">
+
+    <!-- Container Utama -->
+    <div id="app-container" class="w-full md:max-w-md h-full md:h-[880px] bg-white md:rounded-3xl shadow-2xl flex flex-col relative overflow-hidden border border-gray-100">
+
+        <!-- Custom Notification Modal -->
+        <div id="custom-modal" class="absolute inset-0 z-50 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-6">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-xs shadow-2xl text-center transform transition-all scale-95 opacity-0" id="modal-content">
+                <div id="modal-icon" class="w-16 h-16 bg-nusago-100 text-nusago-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <h3 id="modal-title" class="font-bold text-lg text-gray-800 mb-2">Notifikasi</h3>
+                <p id="modal-message" class="text-sm text-gray-600 mb-6">Pesan informasi sistem.</p>
+                <button onclick="closeModal()" class="w-full py-3 bg-nusago-600 hover:bg-nusago-700 text-white font-semibold rounded-xl shadow-lg transition">OK</button>
+            </div>
+        </div>
+
+        <!-- 1. HALAMAN LOGIN / PENDAFTARAN -->
+        <section id="page-auth" class="absolute inset-0 bg-white z-40 flex flex-col justify-between p-6 overflow-y-auto">
+            <div class="mt-8">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 bg-nusago-600 rounded-2xl flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-nusago-600/30">
+                        <i class="fa-solid fa-n"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-gray-900 tracking-tight">Nusago</h1>
+                        <p class="text-xs text-nusago-600 font-semibold uppercase tracking-wider">Transportasi & Layanan Harian</p>
+                    </div>
+                </div>
+                <div class="mb-8">
+                    <h2 id="auth-heading" class="text-2xl font-bold text-gray-800 mb-2">Masuk ke Akun Anda</h2>
+                    <p id="auth-subtext" class="text-sm text-gray-500">Masukkan nomor HP Anda untuk melanjutkan perjalanan dengan Nusago.</p>
+                </div>
+
+                <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-4">
+                    <div id="name-field-container" class="hidden">
+                        <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Nama Lengkap</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-400"><i class="fa-solid fa-user"></i></span>
+                            <input type="text" id="input-name" placeholder="Nama Lengkap Anda" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-nusago-600 text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Nomor Handphone</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-500 font-medium text-sm">+62</span>
+                            <input type="tel" id="input-phone" required placeholder="81234567890" class="w-full pl-14 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-nusago-600 text-sm">
+                        </div>
+                    </div>
+
+                    <div id="password-field-container" class="hidden">
+                        <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Kata Sandi / PIN</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-400"><i class="fa-solid fa-lock"></i></span>
+                            <input type="password" id="input-password" placeholder="••••••••" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-nusago-600 text-sm">
+                        </div>
+                    </div>
+
+                    <button type="submit" id="auth-submit-btn" class="w-full py-3.5 bg-nusago-600 hover:bg-nusago-700 text-white font-bold rounded-xl shadow-lg shadow-nusago-600/30 transition">
+                        Masuk dengan OTP
+                    </button>
+                </form>
+            </div>
+
+            <div class="text-center pt-6 pb-2">
+                <p id="auth-switch-text" class="text-sm text-gray-600">
+                    Belum punya akun? <button type="button" onclick="toggleAuthMode()" class="text-nusago-600 font-bold hover:underline">Daftar sekarang</button>
+                </p>
+                <div class="mt-4 pt-4 border-t border-gray-100 flex justify-center gap-4 text-xs text-gray-400">
+                    <button onclick="openBackendModal()" class="hover:text-nusago-600 underline"><i class="fa-solid fa-code"></i> Panduan Firebase & Maps</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2, 3, 4, 5, 6, 7, 8. HALAMAN UTAMA (HOME & BOOKING) -->
+        <main id="page-home" class="flex-1 flex flex-col relative overflow-hidden hidden">
+            <!-- Peta Utama -->
+            <div id="map" class="absolute inset-0"></div>
+
+            <!-- Top Header & Search Bar Overlay -->
+            <div class="absolute top-4 left-4 right-4 z-20 flex flex-col gap-3">
+                <div class="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl shadow-lg border border-gray-100 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-nusago-100 rounded-xl flex items-center justify-center text-nusago-600 font-bold">
+                            <i class="fa-solid fa-location-crosshairs"></i>
+                        </div>
+                        <div>
+                            <p class="text-[10px] uppercase font-bold text-gray-400">Lokasi Penjemputan GPS Asli</p>
+                            <p id="pickup-display" class="text-xs font-bold text-gray-800 truncate max-w-[200px]">Mengambil koordinat GPS HP...</p>
+                        </div>
+                    </div>
+                    <button onclick="requestRealtimeGPS(true)" class="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl text-nusago-600 text-sm transition" title="Perbarui Lokasi GPS">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                </div>
+
+                <!-- Input Tujuan Cepat -->
+                <div onclick="openDestinationModal()" class="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl shadow-lg border border-gray-100 flex items-center gap-3 cursor-pointer hover:border-nusago-600 transition">
+                    <div class="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center text-red-500 font-bold">
+                        <i class="fa-solid fa-map-pin"></i>
+                    </div>
+                    <div class="flex-1">
+                        <p class="text-[10px] uppercase font-bold text-gray-400">Mau pergi ke mana hari ini?</p>
+                        <p id="destination-display" class="text-xs font-semibold text-gray-700">Pilih titik tujuan perjalanan Anda...</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-400 pr-2"></i>
+                </div>
+            </div>
+
+            <!-- Bottom Sheet: Pilihan Layanan & Pemesanan -->
+            <div class="absolute bottom-0 left-0 right-0 z-20 bg-white rounded-t-3xl shadow-[0_-10px_25px_rgba(0,0,0,0.1)] p-5 border-t border-gray-100 flex flex-col gap-4 max-h-[60%] overflow-y-auto">
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto"></div>
+
+                <div>
+                    <h3 class="font-bold text-gray-800 text-sm mb-3">Pilih Layanan Nusago</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <!-- NusagoRide -->
+                        <div onclick="selectService('ride')" id="service-card-ride" class="p-3.5 rounded-2xl border-2 border-nusago-600 bg-nusago-50/50 flex flex-col gap-2 cursor-pointer transition">
+                            <div class="flex items-center justify-between">
+                                <div class="w-10 h-10 bg-nusago-600 text-white rounded-xl flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-motorcycle"></i>
+                                </div>
+                                <span class="text-xs font-extrabold text-nusago-700 bg-nusago-100 px-2 py-0.5 rounded-full">Hemat</span>
+                            </div>
+                            <div>
+                                <p class="font-bold text-gray-800 text-sm">NusagoRide</p>
+                                <p class="text-[11px] text-gray-500">Motor • 1-2 Orang</p>
+                            </div>
+                            <div class="pt-1 border-t border-gray-200/60 flex items-center justify-between">
+                                <span id="price-ride" class="font-extrabold text-nusago-700 text-sm">Rp 12.000</span>
+                                <span class="text-[10px] text-gray-400 font-medium">5-10 mnt</span>
+                            </div>
+                        </div>
+
+                        <!-- NusagoCar -->
+                        <div onclick="selectService('car')" id="service-card-car" class="p-3.5 rounded-2xl border-2 border-gray-200 bg-white flex flex-col gap-2 cursor-pointer transition hover:border-gray-300">
+                            <div class="flex items-center justify-between">
+                                <div class="w-10 h-10 bg-gray-100 text-gray-700 rounded-xl flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-car"></i>
+                                </div>
+                                <span class="text-xs font-extrabold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">Nyaman</span>
+                            </div>
+                            <div>
+                                <p class="font-bold text-gray-800 text-sm">NusagoCar</p>
+                                <p class="text-[11px] text-gray-500">Mobil • 1-4 Orang</p>
+                            </div>
+                            <div class="pt-1 border-t border-gray-100 flex items-center justify-between">
+                                <span id="price-car" class="font-extrabold text-gray-800 text-sm">Rp 35.000</span>
+                                <span class="text-[10px] text-gray-400 font-medium">8-12 mnt</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="requestBooking()" class="w-full py-3.5 bg-nusago-600 hover:bg-nusago-700 text-white font-bold rounded-2xl shadow-lg shadow-nusago-600/30 flex items-center justify-center gap-2 transition">
+                    <span>Pesan Nusago Sekarang</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+        </main>
+
+        <!-- 9, 10, 11. HALAMAN MENCARI DRIVER & STATUS PERJALANAN / TRACKING -->
+        <section id="page-tracking" class="absolute inset-0 bg-white z-40 flex flex-col hidden">
+            <div id="map-tracking" class="w-full h-1/2"></div>
+            <div class="flex-1 bg-white rounded-t-3xl shadow-2xl -mt-6 z-20 p-6 flex flex-col justify-between overflow-y-auto">
+                <div class="flex flex-col gap-4">
+                    <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto"></div>
+
+                    <div class="flex items-center justify-between pb-4 border-b border-gray-100">
+                        <div>
+                            <span id="tracking-status-badge" class="text-xs font-bold px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full inline-block mb-1">Mencari Driver Terdekat...</span>
+                            <h3 id="tracking-title" class="text-lg font-bold text-gray-800">Menghubungkan ke Mitra Driver</h3>
+                        </div>
+                        <div id="tracking-spinner" class="w-10 h-10 border-4 border-nusago-600 border-t-transparent rounded-full animate-spin"></div>
+                    </div>
+
+                    <div id="driver-info-box" class="hidden bg-gray-50 p-4 rounded-2xl border border-gray-200 flex items-center gap-4">
+                        <img src="https://placehold.co/60x60/10b981/ffffff?text=Driver" alt="Driver" class="w-14 h-14 rounded-full object-cover border-2 border-nusago-600">
+                        <div class="flex-1">
+                            <h4 id="driver-name" class="font-bold text-gray-800 text-sm">Mitra Driver Nusago</h4>
+                            <p id="driver-vehicle" class="text-xs text-gray-500">Kendaraan Terverifikasi</p>
+                            <div class="flex items-center gap-1 text-xs text-amber-500 font-bold mt-1">
+                                <i class="fa-solid fa-star"></i> 4.9 <span class="text-gray-400 font-normal">(Rating Driver)</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <a href="tel:08123456789" class="w-10 h-10 bg-nusago-100 text-nusago-600 rounded-full flex items-center justify-center hover:bg-nusago-600 hover:text-white transition"><i class="fa-solid fa-phone"></i></a>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 text-xs text-gray-600">
+                        <div class="flex items-start gap-3">
+                            <div class="w-3 h-3 rounded-full bg-nusago-600 mt-0.5 shrink-0"></div>
+                            <div>
+                                <p class="font-bold text-gray-800">Penjemputan</p>
+                                <p id="track-pickup-text" class="text-gray-500">Lokasi GPS Anda</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-3">
+                            <div class="w-3 h-3 rounded-full bg-red-500 mt-0.5 shrink-0"></div>
+                            <div>
+                                <p class="font-bold text-gray-800">Tujuan</p>
+                                <p id="track-dest-text" class="text-gray-500">Tujuan Perjalanan</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="cancelOrFinishTrip()" id="trip-action-btn" class="w-full py-3.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl transition text-sm mt-4">
+                    Batalkan Pesanan
+                </button>
+            </div>
+        </section>
+
+        <!-- 12. HALAMAN RIWAYAT PERJALANAN -->
+        <section id="page-history" class="absolute inset-0 bg-white z-40 flex flex-col hidden overflow-hidden">
+            <div class="p-5 border-b border-gray-100 flex items-center justify-between bg-white shadow-sm">
+                <h2 class="font-extrabold text-lg text-gray-800">Riwayat Perjalanan</h2>
+                <button onclick="switchTab('home')" class="text-sm text-nusago-600 font-bold">Tutup</button>
+            </div>
+            <div id="history-list" class="flex-1 p-5 overflow-y-auto space-y-3">
+                <!-- Riwayat dinamis -->
+            </div>
+        </section>
+
+        <!-- 13. HALAMAN PROFIL PENGGUNA -->
+        <section id="page-profile" class="absolute inset-0 bg-gray-50 z-45 flex flex-col hidden overflow-hidden">
+            <div class="p-5 bg-nusago-600 text-white flex items-center justify-between">
+                <h2 class="font-extrabold text-lg">Profil Pengguna</h2>
+                <button onclick="switchTab('home')" class="text-sm font-bold bg-white/20 px-3 py-1 rounded-full">Selesai</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+                    <div class="w-16 h-16 bg-nusago-100 text-nusago-600 rounded-full flex items-center justify-center text-2xl font-bold">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <div>
+                        <h3 id="profile-name" class="font-bold text-gray-800 text-base">Pengguna Nusago</h3>
+                        <p id="profile-phone" class="text-xs text-gray-500">+62 812-3456-7890</p>
+                        <span class="inline-block mt-1 text-[10px] font-extrabold bg-nusago-100 text-nusago-700 px-2 py-0.5 rounded-full">GPS Live Connected</span>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-4 border-b border-gray-100 flex items-center justify-between cursor-pointer hover:bg-gray-50" onclick="openBackendModal()">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center"><i class="fa-solid fa-code"></i></div>
+                            <span class="text-sm font-semibold text-gray-700">Panduan Konfigurasi API & Firebase</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                    </div>
+                    <div class="p-4 border-b border-gray-100 flex items-center justify-between cursor-pointer hover:bg-gray-50" onclick="showNotification('Informasi', 'Versi 1.1.0 - GPS Realtime Aktif (HTTPS Ready)', 'info')">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-green-50 text-green-600 rounded-xl flex items-center justify-center"><i class="fa-solid fa-circle-info"></i></div>
+                            <span class="text-sm font-semibold text-gray-700">Tentang Nusago</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                    </div>
+                </div>
+
+                <button onclick="logout()" class="w-full py-3.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-2xl transition text-sm">
+                    Keluar Akun
+                </button>
+            </div>
+        </section>
+
+        <!-- MODAL PILIH TUJUAN -->
+        <div id="modal-destination" class="absolute inset-0 z-50 bg-black/50 backdrop-blur-sm hidden flex flex-col justify-end">
+            <div class="bg-white rounded-t-3xl p-6 max-h-[80%] flex flex-col gap-4">
+                <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+                    <h3 class="font-bold text-gray-800">Tentukan Tujuan Perjalanan</h3>
+                    <button onclick="closeDestinationModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-red-500"><i class="fa-solid fa-map-pin"></i></span>
+                    <input type="text" id="input-dest-search" placeholder="Cari lokasi tujuan..." class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-nusago-600" oninput="filterDestinations(this.value)">
+                </div>
+                <div id="destination-suggestions" class="space-y-2 overflow-y-auto max-h-60"></div>
+            </div>
+        </div>
+
+        <!-- MODAL PANDUAN BACKEND & FIREBASE & GOOGLE MAPS -->
+        <div id="modal-backend" class="absolute inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-6 w-full max-w-sm max-h-[85%] flex flex-col shadow-2xl">
+                <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+                    <h3 class="font-bold text-gray-800 text-base flex items-center gap-2"><i class="fa-solid fa-code text-nusago-600"></i> Panduan Konfigurasi</h3>
+                    <button onclick="closeBackendModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+                <div class="flex-1 overflow-y-auto py-4 space-y-4 text-xs text-gray-600 leading-relaxed">
+                    <div class="bg-nusago-50 p-3.5 rounded-xl border border-nusago-100">
+                        <p class="font-bold text-nusago-800 text-sm mb-1"><i class="fa-solid fa-map-location-dot"></i> Google Maps & GPS</p>
+                        <p>Aplikasi menggunakan HTML5 Geolocation API (`getCurrentPosition` & `watchPosition`) di atas koneksi HTTPS untuk melacak posisi riil perangkat Anda.</p>
+                    </div>
+                    <div class="bg-amber-50 p-3.5 rounded-xl border border-amber-100">
+                        <p class="font-bold text-amber-800 text-sm mb-1"><i class="fa-solid fa-fire"></i> Firebase Auth & Firestore</p>
+                        <p>Siapkan config Firebase resmi untuk otentikasi nomor telepon dan sinkronisasi pesanan penumpang secara online.</p>
+                    </div>
+                </div>
+                <button onclick="closeBackendModal()" class="w-full py-3 bg-gray-800 text-white font-bold rounded-xl text-xs">Mengerti</button>
+            </div>
+        </div>
+
+        <!-- NAVIGASI BAWAH -->
+        <nav id="bottom-nav" class="bg-white border-t border-gray-100 px-6 py-3 flex items-center justify-between z-30 hidden shadow-[0_-5px_15px_rgba(0,0,0,0.03)]">
+            <button onclick="switchTab('home')" id="nav-btn-home" class="flex flex-col items-center gap-1 text-nusago-600">
+                <i class="fa-solid fa-house text-lg"></i>
+                <span class="text-[10px] font-bold">Beranda</span>
+            </button>
+            <button onclick="switchTab('history')" id="nav-btn-history" class="flex flex-col items-center gap-1 text-gray-400 hover:text-gray-600">
+                <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                <span class="text-[10px] font-semibold">Riwayat</span>
+            </button>
+            <button onclick="switchTab('profile')" id="nav-btn-profile" class="flex flex-col items-center gap-1 text-gray-400 hover:text-gray-600">
+                <i class="fa-solid fa-user text-lg"></i>
+                <span class="text-[10px] font-semibold">Profil</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- Script Logika Aplikasi & GPS Asli -->
+    <script>
+        let appState = {
+            isLoggedIn: false,
+            authMode: 'login',
+            userName: 'Pengguna Nusago',
+            userPhone: '',
+            selectedService: 'ride',
+            pickupLocation: { lat: null, lng: null, name: 'Mencari lokasi GPS...' },
+            destinationLocation: null,
+            estimatedPrice: 15000,
+            activeTrip: null,
+            history: []
+        };
+
+        const popularDestinations = [
+            { name: 'Pusat Kota / Alun-alun Utama', lat: -0.9145, lng: 100.3601 },
+            { name: 'Stasiun Kereta / Terminal Utama', lat: -0.9200, lng: 100.3550 },
+            { name: 'Pusat Perbelanjaan Mall', lat: -0.9300, lng: 100.3700 }
+        ];
+
+        let map, trackingMap, userMarker, watchId = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            renderHistory();
+        });
+
+        function initMap() {
+            // Inisialisasi peta dengan koordinat awal netral (0,0) sebelum GPS didapat
+            map = L.map('map', { zoomControl: false }).setView([0, 0], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Mulai ambil GPS Asli
+            requestRealtimeGPS(true);
+        }
+
+        // Fungsi GPS Utama: getCurrentPosition & watchPosition
+        function requestRealtimeGPS(panToLocation = false) {
+            if (!navigator.geolocation) {
+                showNotification('GPS Tidak Didukung', 'Browser perangkat Anda tidak mendukung fitur Geolocation.', 'error');
+                document.getElementById('pickup-display').innerText = 'GPS tidak didukung perangkat';
+                return;
+            }
+
+            document.getElementById('pickup-display').innerText = 'Meminta izin & mendeteksi GPS...';
+
+            // 1. Ambil posisi saat ini dengan getCurrentPosition()
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    handleGPSPositionUpdate(position, panToLocation);
+                    startWatchPosition(); // 2. Aktifkan pemantauan real-time
+                },
+                (error) => {
+                    handleGPSError(error);
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        function startWatchPosition() {
+            if (watchId !== null) return; // Hindari duplikasi watch
+            
+            if (navigator.geolocation) {
+                watchId = navigator.geolocation.watchPosition(
+                    (position) => {
+                        handleGPSPositionUpdate(position, false);
+                    },
+                    (error) => {
+                        console.warn('WatchPosition error:', error.message);
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+                );
+            }
+        }
+
+        function handleGPSPositionUpdate(position, panMap) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+
+            appState.pickupLocation = {
+                lat: lat,
+                lng: lng,
+                name: `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`
+            };
+
+            document.getElementById('pickup-display').innerText = appState.pickupLocation.name;
+
+            // Perbarui atau buat marker posisi penumpang di peta
+            if (map) {
+                if (!userMarker) {
+                    userMarker = L.marker([lat, lng]).addTo(map)
+                        .bindPopup('<b>Posisi Anda (GPS Asli)</b>');
+                } else {
+                    userMarker.setLatLng([lat, lng]);
+                }
+
+                if (panMap) {
+                    map.setView([lat, lng], 16);
+                }
+            }
+        }
+
+        function handleGPSError(error) {
+            let title = "Kendala GPS";
+            let msg = "Terjadi kesalahan saat mengambil lokasi GPS.";
+
+            switch(error.code) {
+                case error.PERMISSION_DENIED:
+                    title = "Izin Lokasi Ditolak";
+                    msg = "Mohon aktifkan izin akses lokasi (GPS) pada pengaturan browser/HP Anda untuk menggunakan Nusago.";
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    title = "GPS Mati / Tidak Tersedia";
+                    msg = "Sinyal GPS tidak ditemukan. Pastikan GPS HP Anda aktif dan berada di area terbuka.";
+                    break;
+                case error.TIMEOUT:
+                    title = "Waktu GPS Habis";
+                    msg = "Gagal mendapatkan sinyal GPS dalam waktu yang ditentukan. Silakan coba lagi.";
+                    break;
+            }
+
+            document.getElementById('pickup-display').innerText = title;
+            showNotification(title, msg, 'error');
+        }
+
+        // Auth Handler
+        function toggleAuthMode() {
+            appState.authMode = appState.authMode === 'login' ? 'register' : 'login';
+            const heading = document.getElementById('auth-heading');
+            const sub = document.getElementById('auth-subtext');
+            const nameField = document.getElementById('name-field-container');
+            const passField = document.getElementById('password-field-container');
+            const btn = document.getElementById('auth-submit-btn');
+            const switchTxt = document.getElementById('auth-switch-text');
+
+            if (appState.authMode === 'register') {
+                heading.innerText = 'Daftar Akun Nusago';
+                sub.innerText = 'Buat akun baru untuk menikmati layanan transportasi andal.';
+                nameField.classList.remove('hidden');
+                passField.classList.remove('hidden');
+                btn.innerText = 'Daftar Sekarang';
+                switchTxt.innerHTML = 'Sudah punya akun? <button type="button" onclick="toggleAuthMode()" class="text-nusago-600 font-bold hover:underline">Masuk</button>';
+            } else {
+                heading.innerText = 'Masuk ke Akun Anda';
+                sub.innerText = 'Masukkan nomor HP Anda untuk melanjutkan perjalanan dengan Nusago.';
+                nameField.classList.add('hidden');
+                passField.classList.add('hidden');
+                btn.innerText = 'Masuk dengan OTP';
+                switchTxt.innerHTML = 'Belum punya akun? <button type="button" onclick="toggleAuthMode()" class="text-nusago-600 font-bold hover:underline">Daftar sekarang</button>';
+            }
+        }
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const phone = document.getElementById('input-phone').value;
+            const nameInput = document.getElementById('input-name').value;
+            if(!phone) {
+                showNotification('Peringatan', 'Nomor handphone wajib diisi!', 'error');
+                return;
+            }
+            appState.userPhone = '+62 ' + phone;
+            if(nameInput) appState.userName = nameInput;
+
+            appState.isLoggedIn = true;
+            document.getElementById('profile-name').innerText = appState.userName;
+            document.getElementById('profile-phone').innerText = appState.userPhone;
+
+            document.getElementById('page-auth').classList.add('hidden');
+            document.getElementById('page-home').classList.remove('hidden');
+            document.getElementById('bottom-nav').classList.remove('hidden');
+            
+            setTimeout(() => { 
+                map.invalidateSize(); 
+                if(appState.pickupLocation.lat) {
+                    map.setView([appState.pickupLocation.lat, appState.pickupLocation.lng], 16);
+                }
+            }, 300);
+            
+            showNotification('Berhasil', 'Selamat datang di Nusago, ' + appState.userName + '!', 'success');
+        }
+
+        function logout() {
+            appState.isLoggedIn = false;
+            document.getElementById('page-auth').classList.remove('hidden');
+            document.getElementById('page-home').classList.add('hidden');
+            document.getElementById('page-profile').classList.add('hidden');
+            document.getElementById('bottom-nav').classList.add('hidden');
+            showNotification('Keluar', 'Anda telah keluar dari akun.', 'info');
+        }
+
+        function switchTab(tab) {
+            document.getElementById('page-home').classList.add('hidden');
+            document.getElementById('page-history').classList.add('hidden');
+            document.getElementById('page-profile').classList.add('hidden');
+            document.getElementById('page-tracking').classList.add('hidden');
+
+            document.getElementById('nav-btn-home').className = "flex flex-col items-center gap-1 text-gray-400 hover:text-gray-600";
+            document.getElementById('nav-btn-history').className = "flex flex-col items-center gap-1 text-gray-400 hover:text-gray-600";
+            document.getElementById('nav-btn-profile').className = "flex flex-col items-center gap-1 text-gray-400 hover:text-gray-600";
+
+            if(tab === 'home') {
+                document.getElementById('page-home').classList.remove('hidden');
+                document.getElementById('nav-btn-home').className = "flex flex-col items-center gap-1 text-nusago-600 font-bold";
+                setTimeout(() => { map.invalidateSize(); }, 200);
+            } else if(tab === 'history') {
+                document.getElementById('page-history').classList.remove('hidden');
+                document.getElementById('nav-btn-history').className = "flex flex-col items-center gap-1 text-nusago-600 font-bold";
+            } else if(tab === 'profile') {
+                document.getElementById('page-profile').classList.remove('hidden');
+                document.getElementById('nav-btn-profile').className = "flex flex-col items-center gap-1 text-nusago-600 font-bold";
+            }
+        }
+
+        function selectService(service) {
+            appState.selectedService = service;
+            const rideCard = document.getElementById('service-card-ride');
+            const carCard = document.getElementById('service-card-car');
+
+            if(service === 'ride') {
+                rideCard.className = "p-3.5 rounded-2xl border-2 border-nusago-600 bg-nusago-50/50 flex flex-col gap-2 cursor-pointer transition";
+                carCard.className = "p-3.5 rounded-2xl border-2 border-gray-200 bg-white flex flex-col gap-2 cursor-pointer transition hover:border-gray-300";
+            } else {
+                carCard.className = "p-3.5 rounded-2xl border-2 border-nusago-600 bg-nusago-50/50 flex flex-col gap-2 cursor-pointer transition";
+                rideCard.className = "p-3.5 rounded-2xl border-2 border-gray-200 bg-white flex flex-col gap-2 cursor-pointer transition hover:border-gray-300";
+            }
+        }
+
+        function openDestinationModal() {
+            document.getElementById('modal-destination').classList.remove('hidden');
+            renderDestinationsList(popularDestinations);
+        }
+        function closeDestinationModal() {
+            document.getElementById('modal-destination').classList.add('hidden');
+        }
+        function renderDestinationsList(list) {
+            const container = document.getElementById('destination-suggestions');
+            container.innerHTML = list.map(item => `
+                <div onclick="selectDestination('${item.name}', ${item.lat}, ${item.lng})" class="p-3 bg-gray-50 hover:bg-nusago-50 rounded-xl flex items-center gap-3 cursor-pointer transition border border-gray-100">
+                    <i class="fa-solid fa-location-dot text-red-500"></i>
+                    <div>
+                        <p class="font-bold text-gray-800 text-xs">${item.name}</p>
+                        <p class="text-[10px] text-gray-400">Estimasi rute terdekat dari posisi GPS Anda</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+        function filterDestinations(query) {
+            const filtered = popularDestinations.filter(d => d.name.toLowerCase().includes(query.toLowerCase()));
+            renderDestinationsList(filtered);
+        }
+        function selectDestination(name, lat, lng) {
+            appState.destinationLocation = { name, lat, lng };
+            document.getElementById('destination-display').innerText = name;
+            document.getElementById('destination-display').className = "text-xs font-bold text-gray-800";
+            closeDestinationModal();
+
+            const basePrice = appState.selectedService === 'ride' ? 12000 : 35000;
+            appState.estimatedPrice = basePrice + Math.floor(Math.random() * 5000);
+            
+            document.getElementById('price-ride').innerText = 'Rp ' + (12000 + Math.floor(Math.random() * 2000)).toLocaleString('id-ID');
+            document.getElementById('price-car').innerText = 'Rp ' + (35000 + Math.floor(Math.random() * 5000)).toLocaleString('id-ID');
+        }
+
+        function requestBooking() {
+            if(!appState.destinationLocation) {
+                showNotification('Perhatian', 'Silakan pilih lokasi tujuan perjalanan terlebih dahulu!', 'error');
+                openDestinationModal();
+                return;
+            }
+            if(!appState.pickupLocation.lat) {
+                showNotification('GPS Belum Aktif', 'Mohon tunggu koordinat GPS perangkat Anda terdeteksi.', 'error');
+                requestRealtimeGPS(true);
+                return;
+            }
+
+            document.getElementById('page-home').classList.add('hidden');
+            document.getElementById('bottom-nav').classList.add('hidden');
+            document.getElementById('page-tracking').classList.remove('hidden');
+
+            document.getElementById('track-pickup-text').innerText = appState.pickupLocation.name;
+            document.getElementById('track-dest-text').innerText = appState.destinationLocation.name;
+            
+            setTimeout(() => {
+                if(!trackingMap) {
+                    trackingMap = L.map('map-tracking', { zoomControl: false }).setView([appState.pickupLocation.lat, appState.pickupLocation.lng], 15);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(trackingMap);
+                    L.marker([appState.pickupLocation.lat, appState.pickupLocation.lng]).addTo(trackingMap);
+                } else {
+                    trackingMap.invalidateSize();
+                    trackingMap.setView([appState.pickupLocation.lat, appState.pickupLocation.lng], 15);
+                }
+            }, 300);
+
+            setTimeout(() => {
+                document.getElementById('tracking-status-badge').innerText = 'Driver Ditemukan & Menuju Penjemputan';
+                document.getElementById('tracking-status-badge').className = 'text-xs font-bold px-3 py-1 bg-nusago-100 text-nusago-700 rounded-full inline-block mb-1';
+                document.getElementById('tracking-title').innerText = 'Mitra Driver Sedang Menjemput';
+                document.getElementById('tracking-spinner').classList.add('hidden');
+                document.getElementById('driver-info-box').classList.remove('hidden');
+                document.getElementById('trip-action-btn').innerText = 'Selesaikan Perjalanan';
+                document.getElementById('trip-action-btn').className = 'w-full py-3.5 bg-nusago-600 hover:bg-nusago-700 text-white font-bold rounded-xl transition text-sm mt-4 shadow-lg shadow-nusago-600/30';
+            }, 3500);
+        }
+
+        function cancelOrFinishTrip() {
+            const newTrip = {
+                id: 'TRX-' + Math.floor(1000 + Math.random() * 9000),
+                service: appState.selectedService === 'ride' ? 'NusagoRide' : 'NusagoCar',
+                from: 'Titik GPS Anda',
+                to: appState.destinationLocation ? appState.destinationLocation.name : 'Tujuan Perjalanan',
+                price: 'Rp ' + appState.estimatedPrice.toLocaleString('id-ID'),
+                date: 'Hari ini',
+                status: 'Selesai'
+            };
+            appState.history.unshift(newTrip);
+            renderHistory();
+
+            document.getElementById('page-tracking').classList.add('hidden');
+            document.getElementById('page-home').classList.remove('hidden');
+            document.getElementById('bottom-nav').classList.remove('hidden');
+            document.getElementById('driver-info-box').classList.add('hidden');
+            document.getElementById('tracking-spinner').classList.remove('hidden');
+            document.getElementById('tracking-status-badge').innerText = 'Mencari Driver Terdekat...';
+            document.getElementById('tracking-status-badge').className = 'text-xs font-bold px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full inline-block mb-1';
+            document.getElementById('trip-action-btn').innerText = 'Batalkan Pesanan';
+            document.getElementById('trip-action-btn').className = 'w-full py-3.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl transition text-sm mt-4';
+            
+            appState.destinationLocation = null;
+            document.getElementById('destination-display').innerText = 'Pilih titik tujuan perjalanan Anda...';
+            document.getElementById('destination-display').className = "text-xs font-semibold text-gray-700";
+
+            setTimeout(() => { 
+                map.invalidateSize(); 
+                if(appState.pickupLocation.lat) {
+                    map.setView([appState.pickupLocation.lat, appState.pickupLocation.lng], 16);
+                }
+            }, 200);
+            
+            showNotification('Perjalanan Selesai', 'Terima kasih telah menggunakan Nusago!', 'success');
+        }
+
+        function renderHistory() {
+            const listContainer = document.getElementById('history-list');
+            if(appState.history.length === 0) {
+                listContainer.innerHTML = '<div class="text-center text-gray-400 py-10 text-xs">Belum ada riwayat perjalanan.</div>';
+                return;
+            }
+            listContainer.innerHTML = appState.history.map(item => `
+                <div class="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-nusago-700 bg-nusago-50 px-2.5 py-1 rounded-full">${item.service}</span>
+                        <span class="text-xs font-bold text-gray-500">${item.date}</span>
+                    </div>
+                    <div class="space-y-1 text-xs text-gray-600">
+                        <p class="font-semibold text-gray-800 truncate"><i class="fa-solid fa-circle-dot text-nusago-600 mr-1.5"></i> ${item.from}</p>
+                        <p class="font-semibold text-gray-800 truncate"><i class="fa-solid fa-location-dot text-red-500 mr-1.5"></i> ${item.to}</p>
+                    </div>
+                    <div class="pt-2 border-t border-gray-100 flex items-center justify-between">
+                        <span class="font-extrabold text-gray-900 text-sm">${item.price}</span>
+                        <span class="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">${item.status}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function showNotification(title, message, type = 'success') {
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            const icon = document.getElementById('modal-icon');
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-message').innerText = message;
+
+            if(type === 'success') {
+                icon.className = "w-16 h-16 bg-nusago-100 text-nusago-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4";
+                icon.innerHTML = '<i class="fa-solid fa-check"></i>';
+            } else if(type === 'error') {
+                icon.className = "w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4";
+                icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+            } else {
+                icon.className = "w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4";
+                icon.innerHTML = '<i class="fa-solid fa-info"></i>';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        function openBackendModal() {
+            document.getElementById('modal-backend').classList.remove('hidden');
+            document.getElementById('modal-backend').classList.add('flex');
+        }
+        function closeBackendModal() {
+            document.getElementById('modal-backend').classList.remove('flex');
+            document.getElementById('modal-backend').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
